@@ -1,0 +1,581 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Payment Advice Register Builder — configuration
+#
+# Every tunable value the script uses lives here: matching thresholds, the
+# embedding model, validation tolerance, default output filename, the Excel
+# look (colors, sheet names, column layout), and all the label/column
+# matching tables (exact-match aliases, canonical field descriptions,
+# trigger word lists, the company-name regex, and the transaction-nature
+# pivot-table lookups).
+#
+# Order matters in a few places (marked below) — YAML preserves list order,
+# so keep those in the sequence shown.
+# ─────────────────────────────────────────────────────────────────────────────
+
+model:
+  # Local sentence-transformers model used for semantic field matching.
+  name: all-MiniLM-L6-v2
+
+thresholds:
+  # Below this cosine-similarity score, a label is treated as an unknown
+  # field and becomes a new auto-generated column instead of being dropped.
+  similarity_threshold: 0.50
+
+  # Used only when picking which table on the page is the invoice table
+  # (comparing header rows across all detected tables).
+  table_pick_threshold: 0.30
+
+  # Max allowed difference (in currency units) between summed line items
+  # and document-level totals before it's flagged in "Needs Review".
+  validation_tolerance: 1.0
+
+parsing:
+  # Minimum whitespace gap (character count) that separates a label from
+  # its right-aligned value in tab-separated plain-text lines.
+  tab_gap: 3
+
+output:
+  default_filename: payment_register.xlsx
+
+excel:
+  font_name: Calibri
+  font_size: 10
+
+  colors:
+    header_fill: "1F3864"
+    header_font: "FFFFFF"
+    extra_fill: "E2EFDA"     # light green for auto-created columns
+    extra_font: "375623"
+    null_font: "9E9E9E"
+    red_fill: "FFC7CE"
+    green_fill: "C6EFCE"
+
+  sheets:
+    detail: "Payment Line Items"
+    summary: "Vendor Register Summary"
+    review: "Needs Review"
+    log: "New Columns Log"
+
+  # Ordered [canonical_key, display_label] pairs for the fixed output columns.
+  columns:
+    header:
+      - [payment_advice_no, "Payment Advice No."]
+      - [payment_date, "Payment Date"]
+      - [payment_mode, "Payment Mode"]
+      - [reference_no, "Reference No. / UTR"]
+      - [payer_company, "Payer Company"]
+      - [payer_gstin, "Payer GSTIN"]
+      - [vendor_name, "Vendor Name"]
+      - [vendor_pan, "Vendor PAN"]
+      - [vendor_gstin, "Vendor GSTIN"]
+      - [vendor_bank, "Vendor Bank"]
+      - [vendor_account_no, "Vendor Account No."]
+      - [vendor_ifsc, "Vendor IFSC"]
+      - [currency, "Currency"]
+      - [tds_section, "TDS Section"]
+      - [total_invoice_amount, "Total Invoice Amount (INR)"]
+      - [total_tds, "Total TDS (INR)"]
+      - [net_amount_paid, "Net Amount Paid (INR)"]
+
+    line_items:
+      - [invoice_no, "Invoice No."]
+      - [invoice_date, "Invoice Date"]
+      - [description, "Description"]
+      - [invoice_amount, "Invoice Amount (INR)"]
+      - [tds_amount, "TDS Amount (INR)"]
+      - [net_amount, "Net Amount (INR)"]
+      - [gst_amount, "GST Amount (INR)"]
+      - [hsn_sac, "HSN / SAC"]
+      - [quantity, "Quantity"]
+      - [rate, "Rate (INR)"]
+
+matching:
+
+  # Canonical header fields (key: free-text description embedded and
+  # compared against each PDF label via cosine similarity).
+  canonical_header_fields:
+    payment_advice_no: Payment Advice Number advice no PA number doc no voucher number payment reference
+    payment_date: Payment Date date of payment pay date value date transaction date
+    payment_mode: Payment Mode Method NEFT RTGS IMPS UPI Cheque DD transfer type
+    reference_no: Reference Number UTR Transaction ID NEFT ref RTGS ref cheque number instrument number
+    vendor_name: Vendor Name Payee Supplier Beneficiary party name pay to bill to
+    vendor_address: Vendor Address Payee Address Supplier Address beneficiary address
+    vendor_bank: Bank Name vendor bank payee bank beneficiary bank
+    vendor_account_no: Bank Account Number account no A/C number beneficiary account
+    vendor_ifsc: IFSC Code bank IFSC IFSC SWIFT
+    vendor_pan: PAN Number vendor PAN payee PAN permanent account number
+    vendor_gstin: GSTIN GST Number vendor GSTIN payee GSTIN GST registration number
+    currency: Currency CCY payment currency INR USD
+    payer_company: Payer Company Issuer remitter paying company our company from
+    payer_gstin: Payer GSTIN our GSTIN company GSTIN
+    tds_section: TDS Section under section nature of payment u/s 194C 194J 194Q
+    total_invoice_amount: Total Invoice Amount gross total gross amount subtotal bill total invoice total
+    total_tds: Total TDS Tax Deducted at Source TDS amount less TDS TDS deducted
+    net_amount_paid: Net Amount Paid net payable total payable amount paid payment amount net total
+
+  # Canonical invoice-table columns (same idea, for table headers).
+  canonical_table_columns:
+    invoice_no: Invoice Number Bill Number inv no doc no voucher no ref no
+    invoice_date: Invoice Date Bill Date inv date doc date
+    description: Description Particulars Narration Details nature of services item goods purpose
+    invoice_amount: Invoice Amount Invoice Amt Gross Amount Bill Amount basic amount taxable value
+    tds_amount: TDS Amount TDS Amt tax deducted deduction less TDS TDS deducted
+    net_amount: Net Amount Net Amt net payable amount payable paid amount
+    hsn_sac: HSN SAC Code HSN/SAC service code
+    gst_amount: GST Amount tax amount IGST CGST SGST total tax
+    quantity: Quantity Qty Units nos number of units
+    rate: Rate Unit Price price per unit rate per unit
+
+  # Exact-match aliases for header labels — checked BEFORE the embedding
+  # model, zero cost and zero ambiguity. Keys are lower-cased, stripped
+  # labels exactly as they appear in PDFs; values are canonical keys from
+  # canonical_header_fields above.
+  header_aliases:
+    payment advice no: payment_advice_no
+    payment advice no.: payment_advice_no
+    payment advice number: payment_advice_no
+    advice no: payment_advice_no
+    advice no.: payment_advice_no
+    advice number: payment_advice_no
+    pa no: payment_advice_no
+    pa no.: payment_advice_no
+    pa number: payment_advice_no
+    payment ref no: payment_advice_no
+    payment ref no.: payment_advice_no
+    payment reference no: payment_advice_no
+    doc no: payment_advice_no
+    doc no.: payment_advice_no
+    document no: payment_advice_no
+    voucher no: payment_advice_no
+    voucher no.: payment_advice_no
+    payment date: payment_date
+    date of payment: payment_date
+    pay date: payment_date
+    value date: payment_date
+    transaction date: payment_date
+    date: payment_date
+    dt: payment_date
+    payment mode: payment_mode
+    mode of payment: payment_mode
+    payment method: payment_mode
+    mode: payment_mode
+    transfer mode: payment_mode
+    payment type: payment_mode
+    pay mode: payment_mode
+    '| mode': payment_mode
+    reference no: reference_no
+    reference no.: reference_no
+    reference number: reference_no
+    ref no: reference_no
+    ref no.: reference_no
+    ref number: reference_no
+    ref.: reference_no
+    utr: reference_no
+    utr no: reference_no
+    utr no.: reference_no
+    utr number: reference_no
+    utr/ref no: reference_no
+    transaction id: reference_no
+    transaction no: reference_no
+    transaction reference: reference_no
+    txn id: reference_no
+    txn no: reference_no
+    neft ref no: reference_no
+    rtgs ref no: reference_no
+    cheque no: reference_no
+    cheque number: reference_no
+    chq no: reference_no
+    dd no: reference_no
+    instrument no: reference_no
+    upi ref: reference_no
+    upi ref no: reference_no
+    upi transaction id: reference_no
+    vendor: vendor_name
+    vendor name: vendor_name
+    payee: vendor_name
+    payee name: vendor_name
+    beneficiary: vendor_name
+    beneficiary name: vendor_name
+    supplier: vendor_name
+    supplier name: vendor_name
+    party: vendor_name
+    party name: vendor_name
+    pay to: vendor_name
+    paid to: vendor_name
+    bill to: vendor_name
+    to: vendor_name
+    vendor address: vendor_address
+    payee address: vendor_address
+    supplier address: vendor_address
+    beneficiary address: vendor_address
+    address: vendor_address
+    bank: vendor_bank
+    bank name: vendor_bank
+    beneficiary bank: vendor_bank
+    payee bank: vendor_bank
+    vendor bank: vendor_bank
+    bank of payee: vendor_bank
+    account no: vendor_account_no
+    account no.: vendor_account_no
+    account number: vendor_account_no
+    acc no: vendor_account_no
+    a/c no: vendor_account_no
+    a/c number: vendor_account_no
+    bank account no: vendor_account_no
+    bank account number: vendor_account_no
+    beneficiary account: vendor_account_no
+    beneficiary a/c: vendor_account_no
+    ifsc: vendor_ifsc
+    ifsc code: vendor_ifsc
+    bank ifsc: vendor_ifsc
+    ifsc/swift: vendor_ifsc
+    pan: vendor_pan
+    pan no: vendor_pan
+    pan no.: vendor_pan
+    pan number: vendor_pan
+    vendor pan: vendor_pan
+    payee pan: vendor_pan
+    permanent account number: vendor_pan
+    gstin: vendor_gstin
+    gst no: vendor_gstin
+    gst no.: vendor_gstin
+    gst number: vendor_gstin
+    vendor gstin: vendor_gstin
+    payee gstin: vendor_gstin
+    supplier gstin: vendor_gstin
+    gst registration no: vendor_gstin
+    currency: currency
+    ccy: currency
+    curr: currency
+    payment currency: currency
+    payer: payer_company
+    payer name: payer_company
+    payer company: payer_company
+    issuer: payer_company
+    company: payer_company
+    company name: payer_company
+    from: payer_company
+    paying company: payer_company
+    remitter: payer_company
+    payer gstin: payer_gstin
+    our gstin: payer_gstin
+    company gstin: payer_gstin
+    tds section: tds_section
+    section: tds_section
+    under section: tds_section
+    u/s: tds_section
+    tds u/s: tds_section
+    tds under section: tds_section
+    nature of payment: tds_section
+    total invoice amount: total_invoice_amount
+    total inv amount: total_invoice_amount
+    total inv amt: total_invoice_amount
+    gross total: total_invoice_amount
+    gross amount: total_invoice_amount
+    gross amt: total_invoice_amount
+    total amount: total_invoice_amount
+    total amt: total_invoice_amount
+    invoice total: total_invoice_amount
+    bill total: total_invoice_amount
+    sub total: total_invoice_amount
+    subtotal: total_invoice_amount
+    total: total_invoice_amount
+    total tds: total_tds
+    total tds amount: total_tds
+    total tds deducted: total_tds
+    tds deducted: total_tds
+    tds amount: total_tds
+    tax deducted: total_tds
+    tax deducted at source: total_tds
+    less tds: total_tds
+    'less: tds': total_tds
+    tds: total_tds
+    ds deducted (inr): total_tds
+    tds deducted (inr): total_tds
+    deducted (u s 194c): total_tds
+    deducted (u s 194j): total_tds
+    deducted (u s 194q): total_tds
+    deducted (u/s 194c): total_tds
+    deducted (u/s 194j): total_tds
+    deducted (u/s 194q): total_tds
+    less: total_tds
+    net amount paid: net_amount_paid
+    net amt paid: net_amount_paid
+    net payment: net_amount_paid
+    net payable: net_amount_paid
+    amount paid: net_amount_paid
+    amt paid: net_amount_paid
+    total payable: net_amount_paid
+    total net amount: net_amount_paid
+    net total: net_amount_paid
+    payment amount: net_amount_paid
+    amount payable: net_amount_paid
+    net amount: net_amount_paid
+    net amt: net_amount_paid
+
+  # Exact-match aliases for invoice-table column headers (same idea, for
+  # canonical_table_columns above).
+  table_aliases:
+    invoice no: invoice_no
+    invoice no.: invoice_no
+    invoice number: invoice_no
+    inv no: invoice_no
+    inv no.: invoice_no
+    inv number: invoice_no
+    'inv #': invoice_no
+    'invoice #': invoice_no
+    bill no: invoice_no
+    bill no.: invoice_no
+    bill number: invoice_no
+    document no: invoice_no
+    doc no: invoice_no
+    ref no: invoice_no
+    voucher no: invoice_no
+    invoice date: invoice_date
+    inv date: invoice_date
+    bill date: invoice_date
+    date: invoice_date
+    dt: invoice_date
+    doc date: invoice_date
+    document date: invoice_date
+    description: description
+    desc: description
+    particulars: description
+    narration: description
+    details: description
+    nature of services: description
+    nature of supply: description
+    service description: description
+    goods/services: description
+    item description: description
+    item: description
+    work description: description
+    purpose: description
+    invoice amount: invoice_amount
+    invoice amt: invoice_amount
+    inv amount: invoice_amount
+    inv amt: invoice_amount
+    gross amount: invoice_amount
+    gross amt: invoice_amount
+    bill amount: invoice_amount
+    bill amt: invoice_amount
+    amount: invoice_amount
+    amt: invoice_amount
+    total amount: invoice_amount
+    taxable value: invoice_amount
+    taxable amt: invoice_amount
+    basic amount: invoice_amount
+    basic amt: invoice_amount
+    value: invoice_amount
+    tds amount: tds_amount
+    tds amt: tds_amount
+    tds: tds_amount
+    tax deducted: tds_amount
+    tax deduction: tds_amount
+    tds deducted: tds_amount
+    tds deduction: tds_amount
+    ds deducted (inr): tds_amount
+    tds deducted (inr): tds_amount
+    less tds: tds_amount
+    deduction: tds_amount
+    net amount: net_amount
+    net amt: net_amount
+    net payable: net_amount
+    net payment: net_amount
+    amount payable: net_amount
+    amt payable: net_amount
+    payable amount: net_amount
+    paid amount: net_amount
+    paid amt: net_amount
+    net: net_amount
+    gst amount: gst_amount
+    gst amt: gst_amount
+    gst: gst_amount
+    igst: gst_amount
+    cgst + sgst: gst_amount
+    tax amount: gst_amount
+    tax amt: gst_amount
+    total tax: gst_amount
+    hsn: hsn_sac
+    sac: hsn_sac
+    hsn/sac: hsn_sac
+    hsn / sac: hsn_sac
+    hsn code: hsn_sac
+    sac code: hsn_sac
+    hsn sac: hsn_sac
+    hsn sac code: hsn_sac
+    quantity: quantity
+    qty: quantity
+    units: quantity
+    nos: quantity
+    no of units: quantity
+    no. of units: quantity
+    rate: rate
+    unit price: rate
+    price: rate
+    unit rate: rate
+    rate per unit: rate
+    price per unit: rate
+
+  # Labels that almost always have their value on the NEXT line in
+  # plain-text payment advices.
+  next_line_labels:
+  - beneficiary
+  - bill to
+  - paid to
+  - party
+  - pay to
+  - payee
+  - supplier
+  - to
+  - vendor
+
+  # Summary-line trigger phrases (no colon needed) mapped to canonical
+  # keys. ORDER MATTERS — more specific phrases must come first; the
+  # generic "total" entry must stay last.
+  summary_line_map:
+  - - total invoice amount
+    - total_invoice_amount
+  - - gross total
+    - total_invoice_amount
+  - - total tds deducted
+    - total_tds
+  - - total tds
+    - total_tds
+  - - tds deducted
+    - total_tds
+  - - less tds
+    - total_tds
+  - - net amount paid
+    - net_amount_paid
+  - - net payable
+    - net_amount_paid
+  - - amount paid
+    - net_amount_paid
+  - - total payable
+    - net_amount_paid
+  - - total
+    - total_invoice_amount
+
+  # Pattern that almost certainly identifies a company/vendor name line
+  # (matched case-insensitively).
+  company_regex: \b(pvt\.?\s*ltd\.?|private\s+limited|ltd\.?|llp|inc\.?|consulting|services|solutions|industries|enterprises|associates|technologies|distributors|suppliers|traders|exports|imports)\b
+
+  # Generic document titles to ignore when guessing a vendor/payer name
+  # from an unlabeled line.
+  generic_titles:
+  - credit note
+  - debit note
+  - invoice
+  - payment advice
+  - payment advice slip
+  - receipt
+  - tax invoice
+
+  # Words that mark a table footer/total row.
+  footer_triggers:
+  - grand total
+  - net total
+  - sub total
+  - subtotal
+  - total
+
+  # Words that mark a summary block (vs. a plain paragraph).
+  summary_triggers:
+  - amount paid
+  - less tds
+  - net amount paid
+  - tds deducted
+  - total invoice amount
+  - total tds
+
+  # Currency symbols/codes stripped when parsing amounts.
+  currency_tokens:
+  - inr
+  - rs.
+  - rs
+  - ₹
+  - usd
+  - $
+  - eur
+  - €
+  - gbp
+  - £
+
+  # Labels that identify a "Transaction Nature" pivot-style invoice table
+  # (first column = field name, remaining columns = per-invoice values).
+  transaction_nature_aliases:
+  - nature
+  - nature of transaction
+  - particulars
+  - transaction nature
+  - transaction type
+  - type
+
+  # Exact-match aliases for row labels inside a Transaction Nature pivot
+  # table, mapped to canonical keys from canonical_header_fields /
+  # canonical_table_columns.
+  tn_row_aliases:
+    invoice number: invoice_no
+    invoice no: invoice_no
+    invoice no.: invoice_no
+    inv no: invoice_no
+    bill no: invoice_no
+    bill number: invoice_no
+    document no: invoice_no
+    doc no: invoice_no
+    voucher no: invoice_no
+    invoice date: invoice_date
+    inv date: invoice_date
+    bill date: invoice_date
+    date: invoice_date
+    doc date: invoice_date
+    invoice amount: invoice_amount
+    invoice amt: invoice_amount
+    gross amount: invoice_amount
+    gross amt: invoice_amount
+    bill amount: invoice_amount
+    amount: invoice_amount
+    total amount: invoice_amount
+    description: description
+    particulars: description
+    narration: description
+    nature of services: description
+    details: description
+    purpose: description
+    tds: tds_amount
+    tds amount: tds_amount
+    tds amt: tds_amount
+    tax deducted: tds_amount
+    tax deducted at source: tds_amount
+    tax deduction: tds_amount
+    tds deducted: tds_amount
+    less tds: tds_amount
+    deduction: tds_amount
+    net amount: net_amount
+    net amt: net_amount
+    net payable: net_amount
+    net payment: net_amount
+    amount paid: net_amount
+    net amount paid: net_amount
+    paid amount: net_amount
+    gst: gst_amount
+    gst amount: gst_amount
+    igst: gst_amount
+    cgst: gst_amount
+    sgst: gst_amount
+    tax amount: gst_amount
+    hsn: hsn_sac
+    sac: hsn_sac
+    hsn/sac: hsn_sac
+    hsn sac: hsn_sac
+
+  # Canonical keys whose values in a Transaction Nature pivot table should
+  # be parsed as numbers rather than text.
+  tn_amount_keys:
+  - gst_amount
+  - invoice_amount
+  - net_amount
+  - quantity
+  - rate
+  - tds_amount

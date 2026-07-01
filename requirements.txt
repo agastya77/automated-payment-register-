@@ -1,0 +1,7 @@
+pdfplumber
+sentence-transformers
+openpyxl
+scikit-learn
+numpy
+pyyaml
+streamlit
