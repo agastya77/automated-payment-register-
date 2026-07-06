@@ -2388,13 +2388,13 @@ def build_excel(records: list[dict], output_path: Path):
                 # long digit strings. Forced to text explicitly here rather
                 # than relying on the value merely happening to already be
                 # a Python str (which is fragile against upstream changes).
-                is_forced_text = key in ("reference_no",)
+                is_forced_text = key in ("reference_no",) or col_type.startswith("extra")
                 # Auto-detected (extra) columns aren't on the canonical
                 # numeric list above since we don't know their meaning
                 # ahead of time. For those we let to_float's strict
                 # parsing decide on the spot: a genuinely numeric value
                 # becomes a float, anything else is written as found.
-                try_float = is_numeric or col_type.startswith("extra")
+                try_float = is_numeric 
 
                 if val is None:
                     _write_cell(detail_ws, row_num, col_idx, "NULL", font=NULL_FONT)
